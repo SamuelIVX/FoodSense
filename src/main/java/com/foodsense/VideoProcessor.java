@@ -260,11 +260,15 @@ public class VideoProcessor {
 
                     try {
                         Result result = barcodeReader.decode(bitmap);
+                        String decoded = result.getText();
+                        if (decoded == null || decoded.length() > 128) {
+                            continue;
+                        }
                         frame = drawBoxOverBarcode(result, frame);
                         image = frameToImage.convert(frame);
 
                         if (listener != null) {
-                            listener.onBarcodeDetected(result.getText());
+                            listener.onBarcodeDetected(decoded);
                         }
 
                         if (frameListener != null) {

@@ -27,6 +27,10 @@ public class FoodSense {
     public static void main(String[] args) {
         if (args != null && args.length >= 2 && ("--barcode".equals(args[0]) || "-b".equals(args[0]))) {
             String barcode = args[1];
+            if (!com.foodsense.security.SecurityValidator.isValidBarcode(barcode)) {
+                System.err.println("Invalid barcode: " + com.foodsense.security.SecurityValidator.sanitizeForConsole(barcode));
+                return;
+            }
             ProductApiClient client = new ProductApiClient();
             Product product = client.fetchProduct(barcode);
             if (product != null) {
@@ -37,7 +41,7 @@ public class FoodSense {
                     System.out.println("Calories (energy): " + product.getNutriments().getEnergy());
                 }
             } else {
-                System.out.println("Product not found for barcode: " + barcode);
+                System.out.println("Product not found for barcode: " + com.foodsense.security.SecurityValidator.sanitizeForConsole(barcode));
             }
             return;
         }

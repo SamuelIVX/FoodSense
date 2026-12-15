@@ -146,6 +146,54 @@ class ProductApiClientTest {
         assertNull(client.fetchProduct("code?with=query"));
     }
 
+    @Test
+    void testRejectsUntrustedOrInjectedHost() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new ProductApiClient("evil.com", req -> null));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ProductApiClient("world.openfoodfacts.org/evil?", req -> null));
+
+        System.setProperty("foodsense.host", "evil.com");
+        ProductApiClient fallbackClient = new ProductApiClient();
+        assertEquals(ProductApiClient.DEFAULT_HOST, fallbackClient.getHost());
+    }
+
+    @Test
+    void testFetchProductRejectsOversizedPayload() {
+        String huge = "{\"status\":1,\"product\":{\"product_name\":\""
+                + "a".repeat(ProductApiClient.MAX_RESPONSE_BYTES + 100)
+                + "\"}}";
+        ProductApiClient client = new ProductApiClient("world.openfoodfacts.org", req ->
+                new SimpleHttpResponse(200, huge));
+
+        assertNull(client.fetchProduct("0049000006346"));
+    }
+
+    @Test
+    void testFetchProductRejectsNonJsonContentType() {
+        HttpHeaders htmlHeaders = HttpHeaders.of(
+                java.util.Map.of("Content-Type", java.util.List.of("text/html; charset=utf-8")),
+                (k, v) -> true);
+        ProductApiClient client = new ProductApiClient("world.openfoodfacts.org", req ->
+                new SimpleHttpResponseWithHeaders(200, "{\"status\":1,\"product\":{}}", htmlHeaders));
+
+        assertNull(client.fetchProduct("0049000006346"));
+    }
+
+    private record SimpleHttpResponseWithHeaders(int statusCode, String body, HttpHeaders headers)
+            implements HttpResponse<String> {
+        @Override
+        public HttpRequest request() { return null; }
+        @Override
+        public java.util.Optional<HttpResponse<String>> previousResponse() { return java.util.Optional.empty(); }
+        @Override
+        public URI uri() { return null; }
+        @Override
+        public java.util.Optional<javax.net.ssl.SSLSession> sslSession() { return java.util.Optional.empty(); }
+        @Override
+        public HttpClient.Version version() { return HttpClient.Version.HTTP_1_1; }
+    }
+
     /** Helper stub for HttpResponse<String> without bytecode instrumentation. */
     private record SimpleHttpResponse(int statusCode, String body) implements HttpResponse<String> {
         @Override
