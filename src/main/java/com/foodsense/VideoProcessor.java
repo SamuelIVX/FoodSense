@@ -260,26 +260,30 @@ public class VideoProcessor {
 
                     try {
                         Result result = barcodeReader.decode(bitmap);
-                        frame = drawBoxOverBarcode(result, frame);
-                        image = frameToImage.convert(frame);
+                        String decoded = result.getText();
+                        String trimmed = decoded != null ? decoded.trim() : null;
+                        if (trimmed != null && !trimmed.isEmpty() && trimmed.length() <= 128) {
+                            frame = drawBoxOverBarcode(result, frame);
+                            image = frameToImage.convert(frame);
 
-                        if (listener != null) {
-                            listener.onBarcodeDetected(result.getText());
+                            if (listener != null) {
+                                listener.onBarcodeDetected(trimmed);
+                            }
+
+                            if (frameListener != null) {
+                                frameListener.onFrame(image);
+                            } else if (localCanvas != null) {
+                                localCanvas.showImage(frame);
+                            }
+
+                            try {
+                                Thread.sleep(600);
+                            } catch (InterruptedException ignored) {
+                            }
+
+                            stop();
+                            break;
                         }
-
-                        if (frameListener != null) {
-                            frameListener.onFrame(image);
-                        } else if (localCanvas != null) {
-                            localCanvas.showImage(frame);
-                        }
-
-                        try {
-                            Thread.sleep(600);
-                        } catch (InterruptedException ignored) {
-                        }
-
-                        stop();
-                        break;
                     } catch (NotFoundException ignored) {
                         // Frame did not contain a valid barcode
                     }

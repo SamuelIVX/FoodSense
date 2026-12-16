@@ -78,11 +78,11 @@ public final class SecurityValidator {
     }
 
     /**
-     * Validates whether a given URL string is an external HTTPS URL and does not target
-     * loopback or cloud metadata IP addresses.
+     * Validates whether a given URL string is an external HTTPS URL targeting
+     * an allowed Open Food Facts host without userinfo, fragments, or non-443 ports.
      *
      * @param urlString URL candidate to validate
-     * @return {@code true} if scheme is strictly {@code https} and host is not a private/loopback address
+     * @return {@code true} if scheme is strictly {@code https} and host is in the allowlist
      * @example
      * <pre>{@code
      * SecurityValidator.isSafeHttpsUrl("https://images.openfoodfacts.org/img.jpg"); // true
@@ -90,28 +90,94 @@ public final class SecurityValidator {
      * }</pre>
      */
     public static boolean isSafeHttpsUrl(String urlString) {
-        if (urlString == null || urlString.isBlank()) {
+        if (urlString == null || urlString.isBlank() || containsControlChars(urlString)) {
             return false;
         }
         try {
             URI uri = URI.create(urlString.trim());
-            String scheme = uri.getScheme();
-            if (!"https".equalsIgnoreCase(scheme)) {
+            if (!"https".equalsIgnoreCase(uri.getScheme())) {
                 return false;
             }
-            String host = uri.getHost();
-            if (host == null || host.isBlank()) {
+            if (uri.getRawUserInfo() != null || uri.getRawFragment() != null) {
                 return false;
             }
-            String lowerHost = host.toLowerCase(java.util.Locale.ROOT);
-            for (String suffix : ALLOWED_IMAGE_HOST_SUFFIXES) {
-                if (lowerHost.equals(suffix) || lowerHost.endsWith("." + suffix)) {
-                    return true;
-                }
+            int port = uri.getPort();
+            if (port != -1 && port != 443) {
+                return false;
             }
-            return false;
+            return isAllowedHost(uri.getHost());
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    /**
+     * Validates an API host override as a bare hostname (no scheme, path, query, fragment, userinfo, or port).
+     * Unless {@code allowCustomHost} is {@code true}, the host must match the Open Food Facts domain allowlist.
+     *
+     * @param host            candidate API host
+     * @param allowCustomHost whether non-allowlisted bare hostnames are explicitly permitted
+     * @return {@code true} if safe to use in an HTTPS request URI
+     */
+    public static boolean isValidApiHost(String host, boolean allowCustomHost) {
+        if (host == null || host.isBlank() || containsControlChars(host)) {
+            return false;
+        }
+        String trimmed = host.trim();
+        if (trimmed.contains("/") || trimmed.contains("\\") || trimmed.contains("?")
+                || trimmed.contains("#") || trimmed.contains("@") || trimmed.contains(":")) {
+            return false;
+        }
+        try {
+            URI uri = URI.create("https://" + trimmed);
+            if (!trimmed.equalsIgnoreCase(uri.getHost()) || uri.getPort() != -1 || uri.getRawUserInfo() != null) {
+                return false;
+            }
+            return allowCustomHost || isAllowedHost(trimmed);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Strips ISO control characters (such as CR, LF, and ANSI escapes) before echoing untrusted input to a terminal.
+     *
+     * @param text raw text (may be {@code null})
+     * @return sanitized string with control characters removed
+     */
+    public static String sanitizeForConsole(String text) {
+        if (text == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (!Character.isISOControl(c)) {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static boolean isAllowedHost(String host) {
+        if (host == null || host.isBlank()) {
+            return false;
+        }
+        String lowerHost = host.toLowerCase(java.util.Locale.ROOT);
+        for (String suffix : ALLOWED_IMAGE_HOST_SUFFIXES) {
+            if (lowerHost.equals(suffix) || lowerHost.endsWith("." + suffix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsControlChars(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isISOControl(text.charAt(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 }

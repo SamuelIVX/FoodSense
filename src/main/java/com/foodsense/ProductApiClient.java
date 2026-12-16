@@ -8,6 +8,8 @@ package com.foodsense;
 
 import com.foodsense.security.SecurityValidator;
 import com.google.gson.Gson;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -15,15 +17,20 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Locale;
 
 /**
  * Client for fetching product nutrition data from the Open Food Facts API.
  */
 public class ProductApiClient {
 
+    /** Maximum API response payload size (2 MB) to prevent memory exhaustion. */
+    public static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+
     private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(10);
     private static final HttpClient DEFAULT_HTTP_CLIENT = HttpClient.newBuilder()
             .connectTimeout(DEFAULT_TIMEOUT)
+            .followRedirects(HttpClient.Redirect.NEVER)
             .build();
 
     /** Functional interface abstraction for sending HTTP requests. */
@@ -61,7 +68,7 @@ public class ProductApiClient {
      * @param httpClient shared HttpClient instance
      */
     public ProductApiClient(String host, HttpClient httpClient) {
-        this(host, request -> httpClient.send(request, HttpResponse.BodyHandlers.ofString()));
+        this(host, request -> sendBounded(httpClient, request));
     }
 
     /**
@@ -71,8 +78,17 @@ public class ProductApiClient {
      * @param httpSender sender function for executing HTTP requests
      */
     public ProductApiClient(String host, HttpSender httpSender) {
-        this.host = host != null && !host.isBlank() ? host : resolveDefaultHost();
-        this.httpSender = httpSender != null ? httpSender : request -> DEFAULT_HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+        boolean allowCustomHost = Boolean.getBoolean("foodsense.allowCustomHost");
+        if (host != null && !host.isBlank()) {
+            String trimmedHost = host.trim();
+            if (!SecurityValidator.isValidApiHost(trimmedHost, allowCustomHost)) {
+                throw new IllegalArgumentException("Untrusted or invalid API host: " + trimmedHost);
+            }
+            this.host = trimmedHost;
+        } else {
+            this.host = resolveDefaultHost();
+        }
+        this.httpSender = httpSender != null ? httpSender : request -> sendBounded(DEFAULT_HTTP_CLIENT, request);
         this.gson = new Gson();
     }
 
@@ -94,11 +110,20 @@ public class ProductApiClient {
      * @return resolved host string
      */
     static String resolveHost(String sysProp, String envVar) {
+        boolean allowCustomHost = Boolean.getBoolean("foodsense.allowCustomHost");
         if (sysProp != null && !sysProp.isBlank()) {
-            return sysProp;
+            String candidate = sysProp.trim();
+            if (SecurityValidator.isValidApiHost(candidate, allowCustomHost)) {
+                return candidate;
+            }
+            System.err.println("Warning: ignoring untrusted foodsense.host override.");
         }
         if (envVar != null && !envVar.isBlank()) {
-            return envVar;
+            String candidate = envVar.trim();
+            if (SecurityValidator.isValidApiHost(candidate, allowCustomHost)) {
+                return candidate;
+            }
+            System.err.println("Warning: ignoring untrusted FOODSENSE_HOST override.");
         }
         return DEFAULT_HOST;
     }
@@ -139,6 +164,7 @@ public class ProductApiClient {
         try {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(buildUri(barcode.trim()))
+                    .header("Accept", "application/json")
                     .timeout(DEFAULT_TIMEOUT)
                     .GET()
                     .build();
@@ -148,11 +174,52 @@ public class ProductApiClient {
                 return null;
             }
 
-            ApiResponse api = gson.fromJson(resp.body(), ApiResponse.class);
+            if (resp.headers() != null) {
+                String contentType = resp.headers().firstValue("Content-Type").orElse("");
+                if (!contentType.isBlank()) {
+                    String mediaType = contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+                    if (!mediaType.equals("application/json") && !mediaType.endsWith("+json")) {
+                        return null;
+                    }
+                }
+            }
+
+            String body = resp.body();
+            if (body == null || body.getBytes(StandardCharsets.UTF_8).length > MAX_RESPONSE_BYTES) {
+                return null;
+            }
+
+            ApiResponse api = gson.fromJson(body, ApiResponse.class);
             return (api == null || api.getStatus() == 0) ? null : api.getProduct();
         } catch (Exception e) {
-            System.err.println("API Error: " + e.getMessage());
+            System.err.println("API Error: " + SecurityValidator.sanitizeForConsole(e.getMessage()));
             return null;
         }
+    }
+
+    private static HttpResponse<String> sendBounded(HttpClient client, HttpRequest request) throws IOException, InterruptedException {
+        HttpResponse<InputStream> streamResp = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        byte[] bytes;
+        try (InputStream in = streamResp.body()) {
+            if (in == null) {
+                bytes = new byte[0];
+            } else {
+                bytes = in.readNBytes(MAX_RESPONSE_BYTES + 1);
+            }
+        }
+        if (bytes.length > MAX_RESPONSE_BYTES) {
+            throw new IOException("API response exceeded maximum size of " + MAX_RESPONSE_BYTES + " bytes");
+        }
+        String body = new String(bytes, StandardCharsets.UTF_8);
+        return new HttpResponse<>() {
+            @Override public int statusCode() { return streamResp.statusCode(); }
+            @Override public HttpRequest request() { return streamResp.request(); }
+            @Override public java.util.Optional<HttpResponse<String>> previousResponse() { return java.util.Optional.empty(); }
+            @Override public java.net.http.HttpHeaders headers() { return streamResp.headers(); }
+            @Override public String body() { return body; }
+            @Override public java.util.Optional<javax.net.ssl.SSLSession> sslSession() { return streamResp.sslSession(); }
+            @Override public URI uri() { return streamResp.uri(); }
+            @Override public HttpClient.Version version() { return streamResp.version(); }
+        };
     }
 }
