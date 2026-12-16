@@ -25,6 +25,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.RoundRectangle2D;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Main application window: manual barcode entry, in-app webcam scan handoff,
@@ -319,8 +320,9 @@ public class FoodSenseGUI {
         historyList.setFont(FoodSenseTheme.getFont(Font.PLAIN, 11f));
         historyList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         historyList.setCellRenderer((list, value, index, isSelected, cellHasFocus) -> {
-            JLabel lbl = new JLabel(value != null ? value.displayLabel() : "");
+            JLabel lbl = new JLabel();
             lbl.putClientProperty("html.disable", Boolean.TRUE);
+            lbl.setText(value != null ? value.displayLabel() : "");
             lbl.setFont(FoodSenseTheme.getFont(Font.PLAIN, 11f));
             lbl.setOpaque(true);
             lbl.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
@@ -448,8 +450,9 @@ public class FoodSenseGUI {
         headerLeft.setOpaque(false);
 
         String titleText = p.getProduct_name() != null ? p.getProduct_name() : "Unknown Product";
-        JLabel prodTitle = new JLabel(titleText);
+        JLabel prodTitle = new JLabel();
         prodTitle.putClientProperty("html.disable", Boolean.TRUE);
+        prodTitle.setText(titleText);
         prodTitle.setFont(FoodSenseTheme.getFont(Font.BOLD, 22f));
         prodTitle.setForeground(FoodSenseTheme.getTextPrimary());
         headerLeft.add(prodTitle);
@@ -675,7 +678,7 @@ public class FoodSenseGUI {
         }
     }
 
-    private static String formatProductSummary(Product p) {
+    static String formatProductSummary(Product p) {
         StringBuilder sb = new StringBuilder();
         sb.append(p.getProduct_name() != null ? p.getProduct_name() : "Unknown Product").append('\n');
         if (p.getBrands() != null && !p.getBrands().isBlank()) {
@@ -686,7 +689,8 @@ public class FoodSenseGUI {
         }
         Nutriments n = p.getNutriments();
         if (n != null) {
-            sb.append(String.format("Per 100g: %s, %s carbs (%s sugars), %s fat (%s sat), %s protein, %s salt%n",
+            sb.append(String.format("%s: %s, %s carbs (%s sugars), %s fat (%s sat), %s protein, %s salt%n",
+                    resolveNutritionBasisLabel(p),
                     NutritionLabelPanel.resolveKcalText(n), formatGrams(n.getCarbohydrates()), formatGrams(n.getSugars()),
                     formatGrams(n.getFat()), formatGrams(n.getSaturated_fat()), formatGrams(n.getProteins()), formatGrams(n.getSalt())));
         }
@@ -694,6 +698,21 @@ public class FoodSenseGUI {
             sb.append("Allergens: ").append(p.getAllergens_from_ingredients()).append('\n');
         }
         return sb.toString().trim();
+    }
+
+    private static String resolveNutritionBasisLabel(Product p) {
+        String per = p.getNutrition_data_per();
+        if (per == null || per.isBlank()) {
+            return "Per 100g";
+        }
+        String normalized = per.trim().toLowerCase(Locale.ROOT);
+        if ("serving".equals(normalized)) {
+            return "Per serving";
+        }
+        if ("100ml".equals(normalized)) {
+            return "Per 100ml";
+        }
+        return "Per 100g";
     }
 
     private static String formatGrams(String value) {

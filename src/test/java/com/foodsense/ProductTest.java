@@ -130,4 +130,21 @@ class ProductTest {
         assertEquals("B", product.getNutriscore_grade());
         assertNotNull(product.getNutriments());
     }
+
+    @Test
+    @DisplayName("Should label product summary using nutrition_data_per basis")
+    void testFormatProductSummaryBasisLabel() {
+        product.setProduct_name("Granola Bar");
+        nutriments.setEnergyKcal("120");
+        product.setNutriments(nutriments);
+
+        product.setNutrition_data_per("serving");
+        assertTrue(FoodSenseGUI.formatProductSummary(product).contains("Per serving: 120 kcal"));
+
+        product.setNutrition_data_per("100ml");
+        assertTrue(FoodSenseGUI.formatProductSummary(product).contains("Per 100ml: 120 kcal"));
+
+        product.setNutrition_data_per(null);
+        assertTrue(FoodSenseGUI.formatProductSummary(product).contains("Per 100g: 120 kcal"));
+    }
 }
