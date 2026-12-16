@@ -58,9 +58,9 @@ public class HistoryStore {
         return Collections.unmodifiableList(new ArrayList<>(entries));
     }
 
-    public synchronized void record(String barcode, Product product) {
+    public synchronized boolean record(String barcode, Product product) {
         if (!SecurityValidator.isValidBarcode(barcode) || product == null) {
-            return;
+            return false;
         }
         String cleanBarcode = barcode.trim();
         entries.removeIf(e -> cleanBarcode.equals(e.barcode()));
@@ -76,14 +76,17 @@ public class HistoryStore {
         while (entries.size() > MAX_ENTRIES) {
             entries.remove(entries.size() - 1);
         }
-        saveQuietly();
+        return save();
     }
 
-    public synchronized void clear() {
+    public synchronized boolean clear() {
         entries.clear();
         try {
             Files.deleteIfExists(filePath);
-        } catch (IOException ignored) {
+            return true;
+        } catch (IOException e) {
+            System.err.println("Failed to clear history: " + e.getMessage());
+            return false;
         }
     }
 
@@ -111,10 +114,13 @@ public class HistoryStore {
         }
     }
 
-    private void saveQuietly() {
+    private boolean save() {
         try {
             SecureJsonStorage.writeAtomic(filePath, gson.toJson(entries));
-        } catch (IOException ignored) {
+            return true;
+        } catch (IOException e) {
+            System.err.println("Failed to save history: " + e.getMessage());
+            return false;
         }
     }
 }

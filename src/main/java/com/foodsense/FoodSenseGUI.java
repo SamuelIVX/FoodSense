@@ -305,7 +305,9 @@ public class FoodSenseGUI {
         clearHistoryBtn.setContentAreaFilled(false);
         clearHistoryBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         clearHistoryBtn.addActionListener(e -> {
-            historyStore.clear();
+            if (!historyStore.clear()) {
+                showBanner("Could not clear history on disk.");
+            }
             refreshHistoryList();
         });
         historyHeader.add(clearHistoryBtn, BorderLayout.EAST);
@@ -329,10 +331,14 @@ public class FoodSenseGUI {
         historyList.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                HistoryStore.HistoryEntry selected = historyList.getSelectedValue();
-                if (selected != null) {
-                    searchField.setText(selected.barcode());
-                    searchProduct();
+                openSelectedHistoryEntry();
+            }
+        });
+        historyList.addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent e) {
+                if (e.getKeyCode() == KeyEvent.VK_ENTER) {
+                    openSelectedHistoryEntry();
                 }
             }
         });
@@ -556,7 +562,9 @@ public class FoodSenseGUI {
                 try {
                     if (product != null) {
                         this.currentProduct = product;
-                        historyStore.record(barcode, product);
+                        if (!historyStore.record(barcode, product)) {
+                            showBanner("Loaded product, but could not save history.");
+                        }
                         refreshHistoryList();
                         updateSidebar(product);
                         swapContent(buildProductView(product));
@@ -635,7 +643,7 @@ public class FoodSenseGUI {
     private void openWatchlistDialog() {
         String updated = (String) JOptionPane.showInputDialog(
                 frame,
-                "Comma-separated allergens or ingredients to flag (e.g. peanut, dairy, palm oil):",
+                "Comma-separated allergens or ingredients to flag (e.g. peanut, milk, palm oil):",
                 "Personal Watchlist",
                 JOptionPane.PLAIN_MESSAGE,
                 null,
@@ -646,6 +654,14 @@ public class FoodSenseGUI {
             if (currentProduct != null) {
                 swapContent(buildProductView(currentProduct));
             }
+        }
+    }
+
+    private void openSelectedHistoryEntry() {
+        HistoryStore.HistoryEntry selected = historyList.getSelectedValue();
+        if (selected != null) {
+            searchField.setText(selected.barcode());
+            searchProduct();
         }
     }
 
@@ -670,8 +686,8 @@ public class FoodSenseGUI {
         }
         Nutriments n = p.getNutriments();
         if (n != null) {
-            sb.append(String.format("Per 100g: %s kcal, %sg carbs (%sg sugars), %sg fat (%sg sat), %sg protein, %sg salt%n",
-                    orNA(n.getEnergy()), orNA(n.getCarbohydrates()), orNA(n.getSugars()),
+            sb.append(String.format("Per 100g: %s, %sg carbs (%sg sugars), %sg fat (%sg sat), %sg protein, %sg salt%n",
+                    NutritionLabelPanel.resolveKcalText(n), orNA(n.getCarbohydrates()), orNA(n.getSugars()),
                     orNA(n.getFat()), orNA(n.getSaturated_fat()), orNA(n.getProteins()), orNA(n.getSalt())));
         }
         if (p.getAllergens_from_ingredients() != null && !p.getAllergens_from_ingredients().isBlank()) {
