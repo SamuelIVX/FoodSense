@@ -163,6 +163,99 @@ class ProductApiClientTest {
         assertEquals(1, calls.get());
     }
 
+    @Test
+    void testRejectsUntrustedOrInjectedHost() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new ProductApiClient("evil.com", req -> null));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ProductApiClient("world.openfoodfacts.org/evil?", req -> null));
+
+        System.setProperty("foodsense.host", "evil.com");
+        ProductApiClient fallbackClient = new ProductApiClient();
+        assertEquals(ProductApiClient.DEFAULT_HOST, fallbackClient.getHost());
+    }
+
+    @Test
+    void testFetchProductRejectsOversizedPayload() {
+        String huge = "{\"status\":1,\"product\":{\"product_name\":\""
+                + "a".repeat(ProductApiClient.MAX_RESPONSE_BYTES + 100)
+                + "\"}}";
+        ProductApiClient client = new ProductApiClient("world.openfoodfacts.org", req ->
+                new SimpleHttpResponse(200, huge));
+
+        assertNull(client.fetchProduct("0049000006346"));
+    }
+
+    @Test
+    void testFetchProductRejectsNonJsonContentType() {
+        HttpHeaders htmlHeaders = HttpHeaders.of(
+                java.util.Map.of("Content-Type", java.util.List.of("text/html; profile=\"application/json\"")),
+                (k, v) -> true);
+        ProductApiClient htmlClient = new ProductApiClient("world.openfoodfacts.org", req ->
+                new SimpleHttpResponseWithHeaders(200, "{\"status\":1,\"product\":{}}", htmlHeaders));
+        assertNull(htmlClient.fetchProduct("0049000006346"));
+
+        HttpHeaders problemJsonHeaders = HttpHeaders.of(
+                java.util.Map.of("Content-Type", java.util.List.of("application/problem+json; charset=utf-8")),
+                (k, v) -> true);
+        ProductApiClient jsonClient = new ProductApiClient("world.openfoodfacts.org", req ->
+                new SimpleHttpResponseWithHeaders(200, "{\"status\":1,\"product\":{\"product_name\":\"Soup\"}}", problemJsonHeaders));
+        Product product = jsonClient.fetchProduct("0049000006346");
+        assertNotNull(product);
+        assertEquals("Soup", product.getProduct_name());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testHttpClientConstructorEnforcesStreamingResponseCap() {
+        byte[] oversized = new byte[ProductApiClient.MAX_RESPONSE_BYTES + 100];
+        java.util.Arrays.fill(oversized, (byte) 'a');
+
+        HttpClient stubClient = new HttpClient() {
+            @Override public java.util.Optional<java.net.CookieHandler> cookieHandler() { return java.util.Optional.empty(); }
+            @Override public java.util.Optional<java.time.Duration> connectTimeout() { return java.util.Optional.empty(); }
+            @Override public Redirect followRedirects() { return Redirect.NEVER; }
+            @Override public java.util.Optional<java.net.ProxySelector> proxy() { return java.util.Optional.empty(); }
+            @Override public javax.net.ssl.SSLContext sslContext() { return null; }
+            @Override public javax.net.ssl.SSLParameters sslParameters() { return null; }
+            @Override public java.util.Optional<java.net.Authenticator> authenticator() { return java.util.Optional.empty(); }
+            @Override public Version version() { return Version.HTTP_1_1; }
+            @Override public java.util.Optional<java.util.concurrent.Executor> executor() { return java.util.Optional.empty(); }
+            @Override public <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> responseBodyHandler) {
+                return (HttpResponse<T>) new SimpleStreamHttpResponse(200, new java.io.ByteArrayInputStream(oversized));
+            }
+            @Override public <T> java.util.concurrent.CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest request, HttpResponse.BodyHandler<T> responseBodyHandler) { return null; }
+            @Override public <T> java.util.concurrent.CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest request, HttpResponse.BodyHandler<T> responseBodyHandler, HttpResponse.PushPromiseHandler<T> pushPromiseHandler) { return null; }
+        };
+
+        ProductApiClient client = new ProductApiClient("world.openfoodfacts.org", stubClient);
+        assertNull(client.fetchProduct("0049000006346"));
+    }
+
+    private record SimpleStreamHttpResponse(int statusCode, java.io.InputStream body)
+            implements HttpResponse<java.io.InputStream> {
+        @Override public HttpRequest request() { return null; }
+        @Override public java.util.Optional<HttpResponse<java.io.InputStream>> previousResponse() { return java.util.Optional.empty(); }
+        @Override public HttpHeaders headers() { return HttpHeaders.of(java.util.Map.of(), (k, v) -> true); }
+        @Override public URI uri() { return null; }
+        @Override public java.util.Optional<javax.net.ssl.SSLSession> sslSession() { return java.util.Optional.empty(); }
+        @Override public HttpClient.Version version() { return HttpClient.Version.HTTP_1_1; }
+    }
+
+    private record SimpleHttpResponseWithHeaders(int statusCode, String body, HttpHeaders headers)
+            implements HttpResponse<String> {
+        @Override
+        public HttpRequest request() { return null; }
+        @Override
+        public java.util.Optional<HttpResponse<String>> previousResponse() { return java.util.Optional.empty(); }
+        @Override
+        public URI uri() { return null; }
+        @Override
+        public java.util.Optional<javax.net.ssl.SSLSession> sslSession() { return java.util.Optional.empty(); }
+        @Override
+        public HttpClient.Version version() { return HttpClient.Version.HTTP_1_1; }
+    }
+
     /** Helper stub for HttpResponse<String> without bytecode instrumentation. */
     private record SimpleHttpResponse(int statusCode, String body) implements HttpResponse<String> {
         @Override

@@ -21,10 +21,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Iterator;
+import java.util.Locale;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
@@ -45,11 +48,16 @@ public final class SafeImageLoader {
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
 
-    private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(2, r -> {
-        Thread t = new Thread(r, "foodsense-image-loader");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService EXECUTOR = new ThreadPoolExecutor(
+            2, 2, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(16),
+            r -> {
+                Thread t = new Thread(r, "foodsense-image-loader");
+                t.setDaemon(true);
+                return t;
+            },
+            new ThreadPoolExecutor.DiscardOldestPolicy()
+    );
 
     private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "foodsense-image-watchdog");
@@ -72,7 +80,7 @@ public final class SafeImageLoader {
      * @param callback consumer invoked on the Swing EDT with the loaded icon, or {@code null} on failure
      */
     public static void loadImageAsync(String urlString, int targetWidth, int targetHeight, Consumer<ImageIcon> callback) {
-        if (!SecurityValidator.isSafeHttpsUrl(urlString)) {
+        if (targetWidth <= 0 || targetHeight <= 0 || !SecurityValidator.isSafeHttpsUrl(urlString)) {
             SwingUtilities.invokeLater(() -> callback.accept(null));
             return;
         }
@@ -82,12 +90,15 @@ public final class SafeImageLoader {
             try {
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(urlString.trim()))
+                        .header("Accept", "image/*")
                         .timeout(TIMEOUT)
                         .GET()
                         .build();
 
                 HttpResponse<InputStream> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofInputStream());
-                if (response.statusCode() == 200) {
+                String contentType = response.headers().firstValue("Content-Type").orElse("").toLowerCase(Locale.ROOT);
+                boolean validType = contentType.isBlank() || contentType.startsWith("image/");
+                if (response.statusCode() == 200 && validType) {
                     try (InputStream in = response.body()) {
                         ScheduledFuture<?> guard = WATCHDOG.schedule(() -> {
                             try {

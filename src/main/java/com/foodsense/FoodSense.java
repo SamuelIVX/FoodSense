@@ -38,6 +38,10 @@ public class FoodSense {
         }
 
         if (barcode != null) {
+            if (!com.foodsense.security.SecurityValidator.isValidBarcode(barcode)) {
+                System.err.println("Invalid barcode: " + com.foodsense.security.SecurityValidator.sanitizeForConsole(barcode));
+                return;
+            }
             ProductApiClient client = new ProductApiClient();
             Product product = client.fetchProduct(barcode);
             if (jsonOutput) {
@@ -53,7 +57,7 @@ public class FoodSense {
                     System.out.println("Calories (energy): " + product.getNutriments().getEnergy());
                 }
             } else {
-                System.out.println("Product not found for barcode: " + barcode);
+                System.out.println("Product not found for barcode: " + com.foodsense.security.SecurityValidator.sanitizeForConsole(barcode));
             }
             return;
         }

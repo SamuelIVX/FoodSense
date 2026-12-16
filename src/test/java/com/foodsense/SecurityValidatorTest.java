@@ -81,7 +81,38 @@ class SecurityValidatorTest {
         assertFalse(SecurityValidator.isSafeHttpsUrl("https://[::1]/"));
         assertFalse(SecurityValidator.isSafeHttpsUrl("https://172.16.0.1/"));
         assertFalse(SecurityValidator.isSafeHttpsUrl("https://169.254.169.254/latest/meta-data/"));
+        assertFalse(SecurityValidator.isSafeHttpsUrl("https://evil@images.openfoodfacts.org/1.jpg"));
+        assertFalse(SecurityValidator.isSafeHttpsUrl("https://images.openfoodfacts.org:8443/1.jpg"));
+        assertFalse(SecurityValidator.isSafeHttpsUrl("https://images.openfoodfacts.org/1.jpg#frag"));
+        assertTrue(SecurityValidator.isSafeHttpsUrl("https://images.openfoodfacts.org:443/1.jpg"));
         assertFalse(SecurityValidator.isSafeHttpsUrl(null));
         assertFalse(SecurityValidator.isSafeHttpsUrl("not a url"));
+    }
+
+    @Test
+    void isValidApiHost_enforcesAllowlistAndBareHostname() {
+        assertTrue(SecurityValidator.isValidApiHost("world.openfoodfacts.org", false));
+        assertTrue(SecurityValidator.isValidApiHost("staging.openfoodfacts.net", false));
+        assertTrue(SecurityValidator.isValidApiHost("openfoodfacts.org", false));
+
+        assertFalse(SecurityValidator.isValidApiHost(null, false));
+        assertFalse(SecurityValidator.isValidApiHost("  ", false));
+        assertFalse(SecurityValidator.isValidApiHost("evil.com", false));
+        assertFalse(SecurityValidator.isValidApiHost("169.254.169.254", false));
+        assertFalse(SecurityValidator.isValidApiHost("world.openfoodfacts.org/evil", false));
+        assertFalse(SecurityValidator.isValidApiHost("user@world.openfoodfacts.org", false));
+        assertFalse(SecurityValidator.isValidApiHost("world.openfoodfacts.org:8443", false));
+        assertFalse(SecurityValidator.isValidApiHost("localhost", false));
+
+        assertTrue(SecurityValidator.isValidApiHost("localhost", true));
+        assertFalse(SecurityValidator.isValidApiHost("localhost/evil", true));
+        assertFalse(SecurityValidator.isValidApiHost("user@localhost", true));
+    }
+
+    @Test
+    void sanitizeForConsole_stripsControlCharacters() {
+        assertEquals("", SecurityValidator.sanitizeForConsole(null));
+        assertEquals("0049000006346", SecurityValidator.sanitizeForConsole("0049000006346"));
+        assertEquals("abc123", SecurityValidator.sanitizeForConsole("abc\r\n\u001b123"));
     }
 }
