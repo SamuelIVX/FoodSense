@@ -177,8 +177,8 @@ public class ProductApiClient {
             if (resp.headers() != null) {
                 String contentType = resp.headers().firstValue("Content-Type").orElse("");
                 if (!contentType.isBlank()) {
-                    String lower = contentType.toLowerCase(Locale.ROOT);
-                    if (!lower.contains("application/json") && !lower.contains("+json")) {
+                    String mediaType = contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+                    if (!mediaType.equals("application/json") && !mediaType.endsWith("+json")) {
                         return null;
                     }
                 }

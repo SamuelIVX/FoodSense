@@ -261,29 +261,29 @@ public class VideoProcessor {
                     try {
                         Result result = barcodeReader.decode(bitmap);
                         String decoded = result.getText();
-                        if (decoded == null || decoded.length() > 128) {
-                            continue;
-                        }
-                        frame = drawBoxOverBarcode(result, frame);
-                        image = frameToImage.convert(frame);
+                        String trimmed = decoded != null ? decoded.trim() : null;
+                        if (trimmed != null && !trimmed.isEmpty() && trimmed.length() <= 128) {
+                            frame = drawBoxOverBarcode(result, frame);
+                            image = frameToImage.convert(frame);
 
-                        if (listener != null) {
-                            listener.onBarcodeDetected(decoded);
-                        }
+                            if (listener != null) {
+                                listener.onBarcodeDetected(trimmed);
+                            }
 
-                        if (frameListener != null) {
-                            frameListener.onFrame(image);
-                        } else if (localCanvas != null) {
-                            localCanvas.showImage(frame);
-                        }
+                            if (frameListener != null) {
+                                frameListener.onFrame(image);
+                            } else if (localCanvas != null) {
+                                localCanvas.showImage(frame);
+                            }
 
-                        try {
-                            Thread.sleep(600);
-                        } catch (InterruptedException ignored) {
-                        }
+                            try {
+                                Thread.sleep(600);
+                            } catch (InterruptedException ignored) {
+                            }
 
-                        stop();
-                        break;
+                            stop();
+                            break;
+                        }
                     } catch (NotFoundException ignored) {
                         // Frame did not contain a valid barcode
                     }
