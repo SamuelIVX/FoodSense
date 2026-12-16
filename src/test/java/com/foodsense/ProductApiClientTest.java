@@ -146,6 +146,23 @@ class ProductApiClientTest {
         assertNull(client.fetchProduct("code?with=query"));
     }
 
+    @Test
+    void testFetchProductCachesValidResponses() {
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger(0);
+        String jsonPayload = "{\"status\":1,\"product\":{\"product_name\":\"Cached Oats\"}}";
+        ProductApiClient client = new ProductApiClient("world.openfoodfacts.org", req -> {
+            calls.incrementAndGet();
+            return new SimpleHttpResponse(200, jsonPayload);
+        });
+
+        Product first = client.fetchProduct("0049000006346");
+        Product second = client.fetchProduct("0049000006346");
+
+        assertNotNull(first);
+        assertSame(first, second);
+        assertEquals(1, calls.get());
+    }
+
     /** Helper stub for HttpResponse<String> without bytecode instrumentation. */
     private record SimpleHttpResponse(int statusCode, String body) implements HttpResponse<String> {
         @Override

@@ -8,6 +8,7 @@ package com.foodsense.ui;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.geom.RoundRectangle2D;
+import java.util.List;
 
 /**
  * Modern allergen warning card displaying parsed allergen badges with clear warning iconography.
@@ -15,6 +16,10 @@ import java.awt.geom.RoundRectangle2D;
 public class AllergenBanner extends JPanel {
 
     public AllergenBanner(String allergensText) {
+        this(allergensText, List.of());
+    }
+
+    public AllergenBanner(String allergensText, List<String> watchlistMatches) {
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
         setOpaque(false);
         setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -49,7 +54,8 @@ public class AllergenBanner extends JPanel {
         icon.setForeground(FoodSenseTheme.getDanger());
         header.add(icon);
 
-        JLabel title = new JLabel("Allergen Warning");
+        boolean hasWatchlist = watchlistMatches != null && !watchlistMatches.isEmpty();
+        JLabel title = new JLabel(hasWatchlist ? "Allergen & Watchlist Alert" : "Allergen Warning");
         title.setFont(FoodSenseTheme.getFont(Font.BOLD, 15f));
         title.setForeground(FoodSenseTheme.getDanger());
         header.add(title);
@@ -58,7 +64,17 @@ public class AllergenBanner extends JPanel {
         card.add(Box.createVerticalStrut(10));
 
         // Details
-        JTextArea area = new JTextArea(allergensText != null ? allergensText : "") {
+        StringBuilder details = new StringBuilder();
+        if (hasWatchlist) {
+            details.append("Watchlist matches: ").append(String.join(", ", watchlistMatches));
+        }
+        if (allergensText != null && !allergensText.isBlank()) {
+            if (!details.isEmpty()) {
+                details.append("\n");
+            }
+            details.append(allergensText);
+        }
+        JTextArea area = new JTextArea(details.toString()) {
             @Override
             public boolean getScrollableTracksViewportWidth() {
                 return true;

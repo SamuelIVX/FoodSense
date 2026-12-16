@@ -15,6 +15,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Client for fetching product nutrition data from the Open Food Facts API.
@@ -34,9 +37,21 @@ public class ProductApiClient {
 
     public static final String DEFAULT_HOST = "world.openfoodfacts.org";
 
+    private static final int MAX_CACHE_ENTRIES = 100;
+    private static final long CACHE_TTL_MS = Duration.ofMinutes(15).toMillis();
+
+    private record CachedProduct(Product product, long expiresAtMs) {}
+
     private final String host;
     private final HttpSender httpSender;
     private final Gson gson;
+    private final Map<String, CachedProduct> cache = Collections.synchronizedMap(
+            new LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, CachedProduct> eldest) {
+                    return size() > MAX_CACHE_ENTRIES;
+                }
+            });
 
     /**
      * Constructs a client using default host resolution and standard HttpClient.
@@ -136,9 +151,14 @@ public class ProductApiClient {
         if (!SecurityValidator.isValidBarcode(barcode)) {
             return null;
         }
+        String cleanBarcode = barcode.trim();
+        CachedProduct cached = cache.get(cleanBarcode);
+        if (cached != null && System.currentTimeMillis() < cached.expiresAtMs()) {
+            return cached.product();
+        }
         try {
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(buildUri(barcode.trim()))
+                    .uri(buildUri(cleanBarcode))
                     .timeout(DEFAULT_TIMEOUT)
                     .GET()
                     .build();
@@ -149,7 +169,11 @@ public class ProductApiClient {
             }
 
             ApiResponse api = gson.fromJson(resp.body(), ApiResponse.class);
-            return (api == null || api.getStatus() == 0) ? null : api.getProduct();
+            Product product = (api == null || api.getStatus() == 0) ? null : api.getProduct();
+            if (product != null) {
+                cache.put(cleanBarcode, new CachedProduct(product, System.currentTimeMillis() + CACHE_TTL_MS));
+            }
+            return product;
         } catch (Exception e) {
             System.err.println("API Error: " + e.getMessage());
             return null;
