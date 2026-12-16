@@ -73,7 +73,7 @@ public class NutritionLabelPanel extends JPanel {
             try {
                 return Math.round(Double.parseDouble(kjSource.trim()) / 4.184) + " kcal";
             } catch (NumberFormatException ignored) {
-                return kjSource;
+                return kjSource.trim() + " kJ";
             }
         }
         return "N/A";

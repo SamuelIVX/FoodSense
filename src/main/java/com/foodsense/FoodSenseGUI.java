@@ -686,9 +686,9 @@ public class FoodSenseGUI {
         }
         Nutriments n = p.getNutriments();
         if (n != null) {
-            sb.append(String.format("Per 100g: %s, %sg carbs (%sg sugars), %sg fat (%sg sat), %sg protein, %sg salt%n",
-                    NutritionLabelPanel.resolveKcalText(n), orNA(n.getCarbohydrates()), orNA(n.getSugars()),
-                    orNA(n.getFat()), orNA(n.getSaturated_fat()), orNA(n.getProteins()), orNA(n.getSalt())));
+            sb.append(String.format("Per 100g: %s, %s carbs (%s sugars), %s fat (%s sat), %s protein, %s salt%n",
+                    NutritionLabelPanel.resolveKcalText(n), formatGrams(n.getCarbohydrates()), formatGrams(n.getSugars()),
+                    formatGrams(n.getFat()), formatGrams(n.getSaturated_fat()), formatGrams(n.getProteins()), formatGrams(n.getSalt())));
         }
         if (p.getAllergens_from_ingredients() != null && !p.getAllergens_from_ingredients().isBlank()) {
             sb.append("Allergens: ").append(p.getAllergens_from_ingredients()).append('\n');
@@ -696,8 +696,8 @@ public class FoodSenseGUI {
         return sb.toString().trim();
     }
 
-    private static String orNA(String value) {
-        return (value != null && !value.isBlank()) ? value : "N/A";
+    private static String formatGrams(String value) {
+        return (value != null && !value.isBlank()) ? value.trim() + "g" : "N/A";
     }
 
     private static String toHex(Color c) {

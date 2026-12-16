@@ -24,6 +24,8 @@ import java.util.List;
 public class HistoryStore {
 
     public static final int MAX_ENTRIES = 50;
+    private static final int MAX_TEXT_LENGTH = 200;
+    private static final int MAX_SERIALIZED_BYTES = 1024 * 1024;
     private static final Type LIST_TYPE = new TypeToken<List<HistoryEntry>>() {}.getType();
 
     public record HistoryEntry(
@@ -67,9 +69,9 @@ public class HistoryStore {
 
         HistoryEntry entry = new HistoryEntry(
                 cleanBarcode,
-                product.getProduct_name(),
-                product.getBrands(),
-                product.getNutriscore_grade(),
+                truncate(product.getProduct_name(), MAX_TEXT_LENGTH),
+                truncate(product.getBrands(), MAX_TEXT_LENGTH),
+                truncate(product.getNutriscore_grade(), 16),
                 System.currentTimeMillis()
         );
         entries.add(0, entry);
@@ -116,11 +118,26 @@ public class HistoryStore {
 
     private boolean save() {
         try {
-            SecureJsonStorage.writeAtomic(filePath, gson.toJson(entries));
+            String json = gson.toJson(entries);
+            while (json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_SERIALIZED_BYTES && entries.size() > 1) {
+                entries.remove(entries.size() - 1);
+                json = gson.toJson(entries);
+            }
+            if (json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_SERIALIZED_BYTES) {
+                return false;
+            }
+            SecureJsonStorage.writeAtomic(filePath, json);
             return true;
         } catch (IOException e) {
             System.err.println("Failed to save history: " + e.getMessage());
             return false;
         }
+    }
+
+    private static String truncate(String value, int maxLength) {
+        if (value == null || value.length() <= maxLength) {
+            return value;
+        }
+        return value.substring(0, maxLength);
     }
 }
