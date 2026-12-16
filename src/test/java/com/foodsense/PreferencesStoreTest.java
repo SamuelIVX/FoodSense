@@ -34,4 +34,14 @@ class PreferencesStoreTest {
         assertTrue(matches.contains("Palm Oil"));
         assertFalse(matches.contains("Soy"));
     }
+
+    @Test
+    void returnsSaveOutcomeWhenPersistingWatchlist() {
+        Path validFile = tempDir.resolve("ok-watchlist.json");
+        PreferencesStore okStore = new PreferencesStore(validFile);
+        assertTrue(okStore.setWatchlistFromCsv("gluten"));
+
+        PreferencesStore failingStore = new PreferencesStore(tempDir);
+        assertFalse(failingStore.setWatchlistFromCsv("gluten"));
+    }
 }

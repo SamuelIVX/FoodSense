@@ -653,7 +653,9 @@ public class FoodSenseGUI {
                 null,
                 preferencesStore.getWatchlistAsCsv());
         if (updated != null) {
-            preferencesStore.setWatchlistFromCsv(updated);
+            if (!preferencesStore.setWatchlistFromCsv(updated)) {
+                showBanner("Updated watchlist, but could not save preferences.");
+            }
             if (currentProduct != null) {
                 swapContent(buildProductView(currentProduct));
             }

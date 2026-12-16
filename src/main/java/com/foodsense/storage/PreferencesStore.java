@@ -45,7 +45,7 @@ public class PreferencesStore {
         return Collections.unmodifiableList(new ArrayList<>(watchlist));
     }
 
-    public synchronized void setWatchlistFromCsv(String csv) {
+    public synchronized boolean setWatchlistFromCsv(String csv) {
         Set<String> cleaned = new LinkedHashSet<>();
         if (csv != null && !csv.isBlank()) {
             for (String raw : csv.split(",")) {
@@ -60,7 +60,7 @@ public class PreferencesStore {
         }
         watchlist.clear();
         watchlist.addAll(cleaned);
-        saveQuietly();
+        return save();
     }
 
     public synchronized String getWatchlistAsCsv() {
@@ -120,10 +120,12 @@ public class PreferencesStore {
         }
     }
 
-    private void saveQuietly() {
+    private boolean save() {
         try {
             SecureJsonStorage.writeAtomic(filePath, gson.toJson(watchlist));
-        } catch (IOException ignored) {
+            return true;
+        } catch (IOException e) {
+            return false;
         }
     }
 }
