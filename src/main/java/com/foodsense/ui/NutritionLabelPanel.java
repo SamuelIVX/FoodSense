@@ -48,6 +48,37 @@ public class NutritionLabelPanel extends JPanel {
         add(buildNutrientTable(n));
     }
 
+    /**
+     * Resolves display-ready kcal text from {@link Nutriments}, preferring {@code energy-kcal}
+     * and converting {@code energy-kj} / raw {@code energy} (kJ per Open Food Facts spec) to kcal.
+     *
+     * @param n nutriments object (may be {@code null})
+     * @return formatted kcal string such as {@code "250 kcal"} or {@code "N/A"}
+     */
+    public static String resolveKcalText(Nutriments n) {
+        if (n == null) {
+            return "N/A";
+        }
+        if (n.getEnergyKcal() != null && !n.getEnergyKcal().isBlank()) {
+            try {
+                return Math.round(Double.parseDouble(n.getEnergyKcal().trim())) + " kcal";
+            } catch (NumberFormatException ignored) {
+                return n.getEnergyKcal() + " kcal";
+            }
+        }
+        String kjSource = (n.getEnergyKj() != null && !n.getEnergyKj().isBlank())
+                ? n.getEnergyKj()
+                : n.getEnergy();
+        if (kjSource != null && !kjSource.isBlank()) {
+            try {
+                return Math.round(Double.parseDouble(kjSource.trim()) / 4.184) + " kcal";
+            } catch (NumberFormatException ignored) {
+                return kjSource.trim() + " kJ";
+            }
+        }
+        return "N/A";
+    }
+
     private JPanel buildHeader() {
         JPanel p = new JPanel();
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));

@@ -18,6 +18,7 @@ public class Product {
     private String image_front_url;
     private String image_ingredients_url;
     private String image_nutrition_url;
+    private String nutrition_data_per;
 
     /** @return front-of-pack image URL, or {@code null} */
     public String getImage_front_url() {
@@ -118,5 +119,15 @@ public class Product {
     /** @param ingredients_text free-text ingredients from the API */
     public void setIngredients_text(String ingredients_text) {
         this.ingredients_text = ingredients_text;
+    }
+
+    /** @return nutrition basis reported by the API (e.g. {@code "100g"}, {@code "serving"}), or {@code null} */
+    public String getNutrition_data_per() {
+        return nutrition_data_per;
+    }
+
+    /** @param nutrition_data_per nutrition basis from the API */
+    public void setNutrition_data_per(String nutrition_data_per) {
+        this.nutrition_data_per = nutrition_data_per;
     }
 }

@@ -7,6 +7,8 @@ package com.foodsense;
 
 import com.foodsense.security.SafeImageLoader;
 import com.foodsense.security.SecurityValidator;
+import com.foodsense.storage.HistoryStore;
+import com.foodsense.storage.PreferencesStore;
 import com.foodsense.ui.AllergenBanner;
 import com.foodsense.ui.CameraScanDialog;
 import com.foodsense.ui.FoodSenseTheme;
@@ -16,9 +18,14 @@ import com.foodsense.ui.NutritionLabelPanel;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.datatransfer.StringSelection;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.geom.RoundRectangle2D;
+import java.util.List;
+import java.util.Locale;
 
 /**
  * Main application window: manual barcode entry, in-app webcam scan handoff,
@@ -27,6 +34,8 @@ import java.awt.geom.RoundRectangle2D;
 public class FoodSenseGUI {
 
     private final ProductApiClient apiClient;
+    private final HistoryStore historyStore = new HistoryStore();
+    private final PreferencesStore preferencesStore = new PreferencesStore();
     private JFrame frame;
     private JPanel root;
     private JPanel contentArea;
@@ -39,8 +48,12 @@ public class FoodSenseGUI {
     private JTextField searchField;
     private JButton searchBtn;
     private JButton cameraBtn;
+    private JButton watchlistBtn;
     private JButton themeToggleBtn;
     private JLabel bannerLabel;
+    private DefaultListModel<HistoryStore.HistoryEntry> historyModel;
+    private JList<HistoryStore.HistoryEntry> historyList;
+    private JLabel historyHeaderLabel;
 
     // Product card widgets in sidebar
     private JPanel productCard;
@@ -202,6 +215,17 @@ public class FoodSenseGUI {
         cameraBtn.addActionListener(e -> openCameraModal());
         top.add(cameraBtn);
 
+        top.add(Box.createVerticalStrut(FoodSenseTheme.SPACE_4));
+
+        watchlistBtn = new JButton("Edit Watchlist");
+        watchlistBtn.setFont(FoodSenseTheme.getFont(Font.PLAIN, 12f));
+        watchlistBtn.setFocusPainted(false);
+        watchlistBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        watchlistBtn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+        watchlistBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
+        watchlistBtn.addActionListener(e -> openWatchlistDialog());
+        top.add(watchlistBtn);
+
         // Status banner
         top.add(Box.createVerticalStrut(FoodSenseTheme.SPACE_8));
         bannerLabel = new JLabel("");
@@ -263,6 +287,70 @@ public class FoodSenseGUI {
         nutriScoreView.setVisible(false);
         productCard.add(nutriScoreView);
 
+        productCard.add(Box.createVerticalStrut(FoodSenseTheme.SPACE_16));
+
+        JPanel historyHeader = new JPanel(new BorderLayout());
+        historyHeader.setOpaque(false);
+        historyHeader.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
+        historyHeader.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        historyHeaderLabel = new JLabel("RECENT SCANS");
+        historyHeaderLabel.setFont(FoodSenseTheme.getFont(Font.BOLD, 10f));
+        historyHeaderLabel.setForeground(FoodSenseTheme.getSidebarMuted());
+        historyHeader.add(historyHeaderLabel, BorderLayout.WEST);
+
+        JButton clearHistoryBtn = new JButton("Clear");
+        clearHistoryBtn.setFont(FoodSenseTheme.getFont(Font.PLAIN, 10f));
+        clearHistoryBtn.setFocusPainted(false);
+        clearHistoryBtn.setBorderPainted(false);
+        clearHistoryBtn.setContentAreaFilled(false);
+        clearHistoryBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        clearHistoryBtn.addActionListener(e -> {
+            if (!historyStore.clear()) {
+                showBanner("Could not clear history on disk.");
+            }
+            refreshHistoryList();
+        });
+        historyHeader.add(clearHistoryBtn, BorderLayout.EAST);
+        productCard.add(historyHeader);
+        productCard.add(Box.createVerticalStrut(FoodSenseTheme.SPACE_4));
+
+        historyModel = new DefaultListModel<>();
+        historyList = new JList<>(historyModel);
+        historyList.setFont(FoodSenseTheme.getFont(Font.PLAIN, 11f));
+        historyList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        historyList.setCellRenderer((list, value, index, isSelected, cellHasFocus) -> {
+            JLabel lbl = new JLabel();
+            lbl.putClientProperty("html.disable", Boolean.TRUE);
+            lbl.setText(value != null ? value.displayLabel() : "");
+            lbl.setFont(FoodSenseTheme.getFont(Font.PLAIN, 11f));
+            lbl.setOpaque(true);
+            lbl.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
+            lbl.setBackground(isSelected ? FoodSenseTheme.getPrimaryLight() : FoodSenseTheme.getCardBackground());
+            lbl.setForeground(isSelected ? FoodSenseTheme.getPrimaryAccent() : FoodSenseTheme.getTextPrimary());
+            return lbl;
+        });
+        historyList.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                openSelectedHistoryEntry();
+            }
+        });
+        historyList.addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent e) {
+                if (e.getKeyCode() == KeyEvent.VK_ENTER) {
+                    openSelectedHistoryEntry();
+                }
+            }
+        });
+        JScrollPane historyScroll = new JScrollPane(historyList);
+        historyScroll.setBorder(BorderFactory.createLineBorder(FoodSenseTheme.getCardBorder()));
+        historyScroll.setAlignmentX(Component.CENTER_ALIGNMENT);
+        historyScroll.setPreferredSize(new Dimension(208, 160));
+        productCard.add(historyScroll);
+        refreshHistoryList();
+
         return productCard;
     }
 
@@ -275,6 +363,7 @@ public class FoodSenseGUI {
         logo.setForeground(FoodSenseTheme.getPrimaryAccent());
         tagline.setForeground(FoodSenseTheme.getSidebarMuted());
         barcodeLabel.setForeground(FoodSenseTheme.getSidebarMuted());
+        historyHeaderLabel.setForeground(FoodSenseTheme.getSidebarMuted());
         bannerLabel.setForeground(FoodSenseTheme.getDanger());
         imgLabel.setForeground(FoodSenseTheme.getTextMuted());
         nutriScoreView.repaint();
@@ -361,8 +450,9 @@ public class FoodSenseGUI {
         headerLeft.setOpaque(false);
 
         String titleText = p.getProduct_name() != null ? p.getProduct_name() : "Unknown Product";
-        JLabel prodTitle = new JLabel(titleText);
+        JLabel prodTitle = new JLabel();
         prodTitle.putClientProperty("html.disable", Boolean.TRUE);
+        prodTitle.setText(titleText);
         prodTitle.setFont(FoodSenseTheme.getFont(Font.BOLD, 22f));
         prodTitle.setForeground(FoodSenseTheme.getTextPrimary());
         headerLeft.add(prodTitle);
@@ -377,7 +467,22 @@ public class FoodSenseGUI {
 
         headerCard.add(headerLeft, BorderLayout.WEST);
 
-        // Header right Nutri-Score badge
+        // Header right: Copy Summary + Nutri-Score badge
+        JPanel headerRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
+        headerRight.setOpaque(false);
+
+        JButton copyBtn = new JButton("Copy Summary");
+        copyBtn.setFont(FoodSenseTheme.getFont(Font.PLAIN, 11f));
+        copyBtn.setFocusPainted(false);
+        copyBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        copyBtn.putClientProperty("JButton.buttonType", "roundRect");
+        copyBtn.addActionListener(e -> {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                    new StringSelection(formatProductSummary(p)), null);
+            copyBtn.setText("Copied!");
+        });
+        headerRight.add(copyBtn);
+
         if (p.getNutriscore_grade() != null && p.getNutriscore_grade().trim().matches("(?i)[a-e]")) {
             String g = p.getNutriscore_grade().trim().toUpperCase();
             JLabel gradeBadge = new JLabel(" Nutri-Score Grade " + g + " ");
@@ -386,12 +491,9 @@ public class FoodSenseGUI {
             gradeBadge.setBackground(FoodSenseTheme.getNutriscoreColor(g));
             gradeBadge.setOpaque(true);
             gradeBadge.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
-
-            JPanel badgeWrapper = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 4));
-            badgeWrapper.setOpaque(false);
-            badgeWrapper.add(gradeBadge);
-            headerCard.add(badgeWrapper, BorderLayout.EAST);
+            headerRight.add(gradeBadge);
         }
+        headerCard.add(headerRight, BorderLayout.EAST);
 
         main.add(headerCard, BorderLayout.NORTH);
 
@@ -410,9 +512,11 @@ public class FoodSenseGUI {
 
         col2.add(new IngredientsPanel(p.getIngredients_text(), p.getAllergens_from_ingredients()));
 
-        if (p.getAllergens_from_ingredients() != null && !p.getAllergens_from_ingredients().isBlank()) {
+        List<String> watchlistMatches = preferencesStore.findMatches(p);
+        boolean hasAllergens = p.getAllergens_from_ingredients() != null && !p.getAllergens_from_ingredients().isBlank();
+        if (hasAllergens || !watchlistMatches.isEmpty()) {
             col2.add(Box.createVerticalStrut(FoodSenseTheme.SPACE_16));
-            col2.add(new AllergenBanner(p.getAllergens_from_ingredients()));
+            col2.add(new AllergenBanner(p.getAllergens_from_ingredients(), watchlistMatches));
         }
 
         columns.add(col2);
@@ -461,6 +565,10 @@ public class FoodSenseGUI {
                 try {
                     if (product != null) {
                         this.currentProduct = product;
+                        if (!historyStore.record(barcode, product)) {
+                            showBanner("Loaded product, but could not save history.");
+                        }
+                        refreshHistoryList();
                         updateSidebar(product);
                         swapContent(buildProductView(product));
                     } else {
@@ -533,6 +641,84 @@ public class FoodSenseGUI {
     private void clearBanner() {
         bannerLabel.setText("");
         bannerLabel.setVisible(false);
+    }
+
+    private void openWatchlistDialog() {
+        String updated = (String) JOptionPane.showInputDialog(
+                frame,
+                "Comma-separated allergens or ingredients to flag (e.g. peanut, milk, palm oil):",
+                "Personal Watchlist",
+                JOptionPane.PLAIN_MESSAGE,
+                null,
+                null,
+                preferencesStore.getWatchlistAsCsv());
+        if (updated != null) {
+            if (!preferencesStore.setWatchlistFromCsv(updated)) {
+                showBanner("Updated watchlist, but could not save preferences.");
+            }
+            if (currentProduct != null) {
+                swapContent(buildProductView(currentProduct));
+            }
+        }
+    }
+
+    private void openSelectedHistoryEntry() {
+        HistoryStore.HistoryEntry selected = historyList.getSelectedValue();
+        if (selected != null) {
+            searchField.setText(selected.barcode());
+            searchProduct();
+        }
+    }
+
+    private void refreshHistoryList() {
+        if (historyModel == null) {
+            return;
+        }
+        historyModel.clear();
+        for (HistoryStore.HistoryEntry entry : historyStore.getEntries()) {
+            historyModel.addElement(entry);
+        }
+    }
+
+    static String formatProductSummary(Product p) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(p.getProduct_name() != null ? p.getProduct_name() : "Unknown Product").append('\n');
+        if (p.getBrands() != null && !p.getBrands().isBlank()) {
+            sb.append("Brand: ").append(p.getBrands()).append('\n');
+        }
+        if (p.getNutriscore_grade() != null && !p.getNutriscore_grade().isBlank()) {
+            sb.append("Nutri-Score: ").append(p.getNutriscore_grade().toUpperCase()).append('\n');
+        }
+        Nutriments n = p.getNutriments();
+        if (n != null) {
+            sb.append(String.format("%s: %s, %s carbs (%s sugars), %s fat (%s sat), %s protein, %s salt%n",
+                    resolveNutritionBasisLabel(p),
+                    NutritionLabelPanel.resolveKcalText(n), formatGrams(n.getCarbohydrates()), formatGrams(n.getSugars()),
+                    formatGrams(n.getFat()), formatGrams(n.getSaturated_fat()), formatGrams(n.getProteins()), formatGrams(n.getSalt())));
+        }
+        if (p.getAllergens_from_ingredients() != null && !p.getAllergens_from_ingredients().isBlank()) {
+            sb.append("Allergens: ").append(p.getAllergens_from_ingredients()).append('\n');
+        }
+        return sb.toString().trim();
+    }
+
+    private static String resolveNutritionBasisLabel(Product p) {
+        String per = p.getNutrition_data_per();
+        if (per == null || per.isBlank()) {
+            return "Per 100g";
+        }
+        String normalized = per.trim().toLowerCase(Locale.ROOT);
+        if ("serving".equals(normalized)) {
+            return "Per serving";
+        }
+        if ("100ml".equals(normalized)) {
+            return "Per 100ml";
+        }
+        return "Per 100g";
+    }
+
+    private static String formatGrams(String value) {
+        return (value != null && !value.isBlank()) ? value.trim() + "g" : "N/A";
     }
 
     private static String toHex(Color c) {

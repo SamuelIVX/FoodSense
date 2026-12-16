@@ -147,6 +147,23 @@ class ProductApiClientTest {
     }
 
     @Test
+    void testFetchProductCachesValidResponses() {
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger(0);
+        String jsonPayload = "{\"status\":1,\"product\":{\"product_name\":\"Cached Oats\"}}";
+        ProductApiClient client = new ProductApiClient("world.openfoodfacts.org", req -> {
+            calls.incrementAndGet();
+            return new SimpleHttpResponse(200, jsonPayload);
+        });
+
+        Product first = client.fetchProduct("0049000006346");
+        Product second = client.fetchProduct("0049000006346");
+
+        assertNotNull(first);
+        assertSame(first, second);
+        assertEquals(1, calls.get());
+    }
+
+    @Test
     void testRejectsUntrustedOrInjectedHost() {
         assertThrows(IllegalArgumentException.class,
                 () -> new ProductApiClient("evil.com", req -> null));
