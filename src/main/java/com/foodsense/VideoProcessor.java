@@ -11,8 +11,6 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 
 import com.google.zxing.*;
-import com.google.zxing.client.j2se.BufferedImageLuminanceSource;
-import com.google.zxing.common.HybridBinarizer;
 
 import org.bytedeco.javacv.*;
 import org.bytedeco.opencv.opencv_core.*;
@@ -255,11 +253,8 @@ public class VideoProcessor {
                         continue;
                     }
 
-                    LuminanceSource source = new BufferedImageLuminanceSource(image);
-                    BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(source));
-
                     try {
-                        Result result = barcodeReader.decode(bitmap);
+                        Result result = BarcodeDecoder.decode(barcodeReader, image);
                         String decoded = result.getText();
                         String trimmed = decoded != null ? decoded.trim() : null;
                         if (trimmed != null && !trimmed.isEmpty() && trimmed.length() <= 128) {
