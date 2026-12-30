@@ -70,9 +70,14 @@ public class NutritionLabelPanel extends JPanel {
             try {
                 double val = Double.parseDouble(n.getEnergyKcal().trim());
                 long kcal = Math.round(val);
-                long kj = (n.getEnergyKj() != null && !n.getEnergyKj().isBlank())
-                        ? Math.round(Double.parseDouble(n.getEnergyKj().trim()))
-                        : Math.round(val * 4.184);
+                long kj = Math.round(val * 4.184);
+                if (n.getEnergyKj() != null && !n.getEnergyKj().isBlank()) {
+                    try {
+                        kj = Math.round(Double.parseDouble(n.getEnergyKj().trim()));
+                    } catch (NumberFormatException ignored) {
+                        // Keep kJ derived from valid kcal when optional kJ is malformed.
+                    }
+                }
                 return new EnergyValues(kcal + " kcal", kj + " kJ");
             } catch (NumberFormatException ignored) {
                 return new EnergyValues(n.getEnergyKcal().trim() + " kcal", "");
@@ -86,7 +91,7 @@ public class NutritionLabelPanel extends JPanel {
                 double val = Double.parseDouble(kjSource.trim());
                 return new EnergyValues(Math.round(val / 4.184) + " kcal", Math.round(val) + " kJ");
             } catch (NumberFormatException ignored) {
-                return new EnergyValues(kjSource.trim() + " kJ", "");
+                return new EnergyValues("N/A", kjSource.trim() + " kJ");
             }
         }
         return new EnergyValues("N/A", "");

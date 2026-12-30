@@ -96,8 +96,8 @@ public class PreferencesStore {
     }
 
     private static Pattern buildTermPattern(String term) {
-        String lower = term.toLowerCase(Locale.ROOT);
-        return Pattern.compile("(?<!\\p{L})" + Pattern.quote(lower) + "(?:e?s)?(?!\\p{L})");
+        String normalized = stripLangPrefix(term.toLowerCase(Locale.ROOT));
+        return Pattern.compile("(?<!\\p{L})" + Pattern.quote(normalized) + "(?:e?s|beans?)?(?!\\p{L})");
     }
 
     private static boolean matchesAllergenTags(String allergens, Pattern pattern) {
@@ -105,16 +105,20 @@ public class PreferencesStore {
             return false;
         }
         for (String rawTag : allergens.split("[,;]")) {
-            String tag = rawTag.trim();
-            int colon = tag.indexOf(':');
-            if (colon >= 0 && colon + 1 < tag.length()) {
-                tag = tag.substring(colon + 1).trim();
-            }
+            String tag = stripLangPrefix(rawTag.trim());
             if (pattern.matcher(tag).find()) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static String stripLangPrefix(String value) {
+        int colon = value.indexOf(':');
+        if (colon >= 0 && colon + 1 < value.length()) {
+            return value.substring(colon + 1).trim();
+        }
+        return value;
     }
 
     private void load() {

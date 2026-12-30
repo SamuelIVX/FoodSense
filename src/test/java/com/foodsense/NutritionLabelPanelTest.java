@@ -62,9 +62,14 @@ class NutritionLabelPanelTest {
         badKcal.setEnergyKcal("approx");
         assertEquals(new NutritionLabelPanel.EnergyValues("approx kcal", ""), NutritionLabelPanel.resolveEnergy(badKcal));
 
+        Nutriments validKcalBadKj = new Nutriments();
+        validKcalBadKj.setEnergyKcal("140.6");
+        validKcalBadKj.setEnergyKj("unknown");
+        assertEquals(new NutritionLabelPanel.EnergyValues("141 kcal", "588 kJ"), NutritionLabelPanel.resolveEnergy(validKcalBadKj));
+
         Nutriments badKj = new Nutriments();
         badKj.setEnergy("unknown");
-        assertEquals(new NutritionLabelPanel.EnergyValues("unknown kJ", ""), NutritionLabelPanel.resolveEnergy(badKj));
+        assertEquals(new NutritionLabelPanel.EnergyValues("N/A", "unknown kJ"), NutritionLabelPanel.resolveEnergy(badKj));
     }
 
     @Test
