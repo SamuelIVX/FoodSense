@@ -16,7 +16,6 @@ public class FoodSense {
      * the Swing desktop GUI.
      *
      * @param args command-line arguments
-     * @example
      * <pre>{@code
      * // Headless CLI search:
      * FoodSense.main(new String[]{"--barcode", "0049000006346"});
