@@ -503,7 +503,7 @@ public class FoodSenseGUI {
         columns.setBorder(BorderFactory.createEmptyBorder(20, 0, 0, 0));
 
         // Column 1: Nutrition Profile
-        columns.add(new NutritionLabelPanel(p.getNutriments()));
+        columns.add(new NutritionLabelPanel(p.getNutriments(), p.getNutrition_data_per()));
 
         // Column 2: Ingredients & Allergens
         JPanel col2 = new JPanel();

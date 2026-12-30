@@ -18,6 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Persists user-defined allergen/ingredient watchlist terms and checks products against them.
@@ -86,12 +87,34 @@ public class PreferencesStore {
 
         List<String> matches = new ArrayList<>();
         for (String term : watchlist) {
-            String lower = term.toLowerCase(Locale.ROOT);
-            if (ingredients.contains(lower) || allergens.contains(lower)) {
+            Pattern pattern = buildTermPattern(term);
+            if (pattern.matcher(ingredients).find() || matchesAllergenTags(allergens, pattern)) {
                 matches.add(term);
             }
         }
         return matches;
+    }
+
+    private static Pattern buildTermPattern(String term) {
+        String lower = term.toLowerCase(Locale.ROOT);
+        return Pattern.compile("(?<!\\p{L})" + Pattern.quote(lower) + "(?:e?s)?(?!\\p{L})");
+    }
+
+    private static boolean matchesAllergenTags(String allergens, Pattern pattern) {
+        if (allergens.isEmpty()) {
+            return false;
+        }
+        for (String rawTag : allergens.split("[,;]")) {
+            String tag = rawTag.trim();
+            int colon = tag.indexOf(':');
+            if (colon >= 0 && colon + 1 < tag.length()) {
+                tag = tag.substring(colon + 1).trim();
+            }
+            if (pattern.matcher(tag).find()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void load() {
@@ -115,7 +138,8 @@ public class PreferencesStore {
                     }
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            System.err.println("Failed to load watchlist: " + e.getMessage());
             watchlist.clear();
         }
     }
@@ -125,6 +149,7 @@ public class PreferencesStore {
             SecureJsonStorage.writeAtomic(filePath, gson.toJson(watchlist));
             return true;
         } catch (IOException e) {
+            System.err.println("Failed to save watchlist: " + e.getMessage());
             return false;
         }
     }

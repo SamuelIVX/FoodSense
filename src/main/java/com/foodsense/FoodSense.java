@@ -54,7 +54,7 @@ public class FoodSense {
                 System.out.println("Brand: " + (product.getBrands() != null ? product.getBrands() : "N/A"));
                 System.out.println("Nutri-Score: " + (product.getNutriscore_grade() != null ? product.getNutriscore_grade().toUpperCase() : "N/A"));
                 if (product.getNutriments() != null) {
-                    System.out.println("Calories (energy): " + product.getNutriments().getEnergy());
+                    System.out.println("Calories: " + com.foodsense.ui.NutritionLabelPanel.resolveKcalText(product.getNutriments()));
                 }
             } else {
                 System.out.println("Product not found for barcode: " + com.foodsense.security.SecurityValidator.sanitizeForConsole(barcode));
