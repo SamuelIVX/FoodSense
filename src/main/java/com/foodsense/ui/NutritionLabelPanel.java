@@ -19,14 +19,21 @@ import java.util.Locale;
  */
 public class NutritionLabelPanel extends JPanel {
 
+    /** Resolved energy strings for display across UI and CLI surfaces. */
+    public record EnergyValues(String kcalText, String kjText) {}
+
     public NutritionLabelPanel(Nutriments nutriments) {
+        this(nutriments, null);
+    }
+
+    public NutritionLabelPanel(Nutriments nutriments, String nutritionDataPer) {
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
         setOpaque(false);
         setAlignmentX(Component.LEFT_ALIGNMENT);
 
         Nutriments n = nutriments != null ? nutriments : new Nutriments();
 
-        add(buildHeader());
+        add(buildHeader(nutritionDataPer));
         add(Box.createVerticalStrut(FoodSenseTheme.SPACE_16));
         add(buildHeroCalories(n));
         add(Box.createVerticalStrut(FoodSenseTheme.SPACE_16));
@@ -49,21 +56,31 @@ public class NutritionLabelPanel extends JPanel {
     }
 
     /**
-     * Resolves display-ready kcal text from {@link Nutriments}, preferring {@code energy-kcal}
+     * Resolves display-ready kcal and kJ text from {@link Nutriments}, preferring {@code energy-kcal}
      * and converting {@code energy-kj} / raw {@code energy} (kJ per Open Food Facts spec) to kcal.
      *
      * @param n nutriments object (may be {@code null})
-     * @return formatted kcal string such as {@code "250 kcal"} or {@code "N/A"}
+     * @return resolved energy values with empty {@code kjText} when unavailable
      */
-    public static String resolveKcalText(Nutriments n) {
+    public static EnergyValues resolveEnergy(Nutriments n) {
         if (n == null) {
-            return "N/A";
+            return new EnergyValues("N/A", "");
         }
         if (n.getEnergyKcal() != null && !n.getEnergyKcal().isBlank()) {
             try {
-                return Math.round(Double.parseDouble(n.getEnergyKcal().trim())) + " kcal";
+                double val = Double.parseDouble(n.getEnergyKcal().trim());
+                long kcal = Math.round(val);
+                long kj = Math.round(val * 4.184);
+                if (n.getEnergyKj() != null && !n.getEnergyKj().isBlank()) {
+                    try {
+                        kj = Math.round(Double.parseDouble(n.getEnergyKj().trim()));
+                    } catch (NumberFormatException ignored) {
+                        // Keep kJ derived from valid kcal when optional kJ is malformed.
+                    }
+                }
+                return new EnergyValues(kcal + " kcal", kj + " kJ");
             } catch (NumberFormatException ignored) {
-                return n.getEnergyKcal() + " kcal";
+                return new EnergyValues(n.getEnergyKcal().trim() + " kcal", "");
             }
         }
         String kjSource = (n.getEnergyKj() != null && !n.getEnergyKj().isBlank())
@@ -71,15 +88,45 @@ public class NutritionLabelPanel extends JPanel {
                 : n.getEnergy();
         if (kjSource != null && !kjSource.isBlank()) {
             try {
-                return Math.round(Double.parseDouble(kjSource.trim()) / 4.184) + " kcal";
+                double val = Double.parseDouble(kjSource.trim());
+                return new EnergyValues(Math.round(val / 4.184) + " kcal", Math.round(val) + " kJ");
             } catch (NumberFormatException ignored) {
-                return kjSource.trim() + " kJ";
+                return new EnergyValues("N/A", kjSource.trim() + " kJ");
             }
         }
-        return "N/A";
+        return new EnergyValues("N/A", "");
     }
 
-    private JPanel buildHeader() {
+    /**
+     * Resolves display-ready kcal text from {@link Nutriments}, preferring {@code energy-kcal}
+     * and converting {@code energy-kj} / raw {@code energy} (kJ per Open Food Facts spec) to kcal.
+     *
+     * @param n nutriments object (may be {@code null})
+     * @return formatted kcal string such as {@code "250 kcal"} or {@code "N/A"}
+     */
+    public static String resolveKcalText(Nutriments n) {
+        return resolveEnergy(n).kcalText();
+    }
+
+    /**
+     * Resolves the nutrition facts subtitle from Open Food Facts {@code nutrition_data_per}.
+     *
+     * @param nutritionDataPer basis value such as {@code "serving"}, {@code "100ml"}, or {@code "100g"}
+     * @return human-readable reference basis subtitle
+     */
+    public static String resolveBasisSubtitle(String nutritionDataPer) {
+        if (nutritionDataPer == null || nutritionDataPer.isBlank()) {
+            return "Reference amounts per 100g / 100ml";
+        }
+        return switch (nutritionDataPer.trim().toLowerCase(Locale.ROOT)) {
+            case "serving" -> "Reference amounts per serving";
+            case "100ml"   -> "Reference amounts per 100ml";
+            case "100g"    -> "Reference amounts per 100g";
+            default        -> "Reference amounts per " + nutritionDataPer.trim();
+        };
+    }
+
+    private JPanel buildHeader(String nutritionDataPer) {
         JPanel p = new JPanel();
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
         p.setOpaque(false);
@@ -90,7 +137,7 @@ public class NutritionLabelPanel extends JPanel {
         title.setForeground(FoodSenseTheme.getTextPrimary());
         p.add(title);
 
-        JLabel subtitle = new JLabel("Reference amounts per 100g / 100ml");
+        JLabel subtitle = new JLabel(resolveBasisSubtitle(nutritionDataPer));
         subtitle.setFont(FoodSenseTheme.getFont(Font.PLAIN, 12f));
         subtitle.setForeground(FoodSenseTheme.getTextMuted());
         p.add(subtitle);
@@ -127,47 +174,10 @@ public class NutritionLabelPanel extends JPanel {
         label.setForeground(FoodSenseTheme.getTextMuted());
         left.add(label);
 
-        // Resolve calories using explicit Open Food Facts fields
-        String kcalText = "— kcal";
-        String kjText = "";
-
-        if (n.getEnergyKcal() != null && !n.getEnergyKcal().isBlank()) {
-            try {
-                double val = Double.parseDouble(n.getEnergyKcal().trim());
-                int kcal = (int) Math.round(val);
-                kcalText = kcal + " kcal";
-                if (n.getEnergyKj() != null && !n.getEnergyKj().isBlank()) {
-                    int kj = (int) Math.round(Double.parseDouble(n.getEnergyKj().trim()));
-                    kjText = kj + " kJ";
-                } else {
-                    int kj = (int) Math.round(val * 4.184);
-                    kjText = kj + " kJ";
-                }
-            } catch (NumberFormatException ignored) {
-                kcalText = n.getEnergyKcal() + " kcal";
-            }
-        } else if (n.getEnergyKj() != null && !n.getEnergyKj().isBlank()) {
-            try {
-                double val = Double.parseDouble(n.getEnergyKj().trim());
-                int kj = (int) Math.round(val);
-                int kcal = (int) Math.round(val / 4.184);
-                kcalText = kcal + " kcal";
-                kjText = kj + " kJ";
-            } catch (NumberFormatException ignored) {
-                kjText = n.getEnergyKj() + " kJ";
-            }
-        } else if (n.getEnergy() != null && !n.getEnergy().isBlank()) {
-            try {
-                double val = Double.parseDouble(n.getEnergy().trim());
-                // Open Food Facts API spec: standard "energy" without suffix is reported in kJ
-                int kj = (int) Math.round(val);
-                int kcal = (int) Math.round(val / 4.184);
-                kcalText = kcal + " kcal";
-                kjText = kj + " kJ";
-            } catch (NumberFormatException ignored) {
-                kcalText = n.getEnergy() + " kcal";
-            }
-        }
+        // Resolve calories using the single shared Open Food Facts energy resolver
+        EnergyValues energy = resolveEnergy(n);
+        String kcalText = "N/A".equals(energy.kcalText()) ? "— kcal" : energy.kcalText();
+        String kjText = energy.kjText();
 
         JLabel num = new JLabel(kcalText);
         num.putClientProperty("html.disable", Boolean.TRUE);

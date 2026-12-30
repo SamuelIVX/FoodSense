@@ -44,12 +44,14 @@ public class Nutriments {
 
     /**
      * Energy mapped from JSON key {@code energy} onto the internal {@code calories} field.
+     * Per the Open Food Facts schema, unsuffixed {@code energy} is reported in <b>kilojoules (kJ)</b>, not kcal.
+     * Convert to kcal with {@code com.foodsense.ui.NutritionLabelPanel#resolveKcalText(Nutriments)}.
      *
-     * @return energy/calories amount string, or {@code null}
+     * @return energy amount string in kJ, or {@code null}
      * @example
      * <pre>{@code
-     * // after Gson maps {"energy":"2000"} → getEnergy() == "2000"
-     * String kcal = nutriments.getEnergy();
+     * // after Gson maps {"energy":"2000"} → getEnergy() == "2000" (kJ)
+     * String energyKj = nutriments.getEnergy();
      * }</pre>
      */
     public String getEnergy() {
@@ -57,13 +59,13 @@ public class Nutriments {
     }
 
     /**
-     * Stores energy under the internal {@code calories} field (JSON key {@code energy}).
+     * Stores energy in kJ under the internal {@code calories} field (JSON key {@code energy}).
      *
-     * @param energy energy/calories amount from the API
+     * @param energy energy amount in kJ from the API
      * @example
      * <pre>{@code
      * nutriments.setEnergy("2000");
-     * // getEnergy() returns "2000"
+     * // getEnergy() returns "2000" (kJ)
      * }</pre>
      */
     public void setEnergy(String energy) {
