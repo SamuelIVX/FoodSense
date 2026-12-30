@@ -355,7 +355,7 @@ public class NutritionLabelPanel extends JPanel {
     }
 
     /**
-     * Builds dietary health benchmark indicators based on WHO / FDA nutritional guidelines.
+     * Builds dietary threshold indicators using UK-style front-of-pack traffic-light cut-offs per 100g.
      */
     private JPanel buildDietaryBenchmarkCards(Nutriments n) {
         double sugars = parseDouble(n.getSugars());

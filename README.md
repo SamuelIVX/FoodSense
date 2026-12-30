@@ -58,26 +58,26 @@ Compare the printed hash with the contents of `FoodSense-Windows-X64.jar.sha256`
 ```bash
 git clone https://github.com/SamuelIVX/FoodSense.git
 cd FoodSense
-mvn clean package
+mvn clean package -Djavacpp.platform.host
 ```
 
-The build produces a self-contained fat JAR in `target/` using `maven-shade-plugin`.
+The build produces a self-contained host-platform fat JAR in `target/` using `maven-shade-plugin` (matching CI). Omit `-Djavacpp.platform.host` only if you intentionally want natives for all platforms (much larger JAR).
 
 ### Running Locally
 
 Interactive GUI:
 ```bash
-mvn compile exec:java -Dexec.mainClass="com.foodsense.FoodSense"
+java -jar target/FoodSense.jar
 ```
 
 Headless CLI search:
 ```bash
-mvn compile exec:java -Dexec.mainClass="com.foodsense.FoodSense" -Dexec.args="-b 0049000006346"
+java -jar target/FoodSense.jar -b 0049000006346
 ```
 
 Override the default API host (`world.openfoodfacts.org`):
 ```bash
-mvn compile exec:java -Dexec.mainClass="com.foodsense.FoodSense" -Dfoodsense.host="staging.openfoodfacts.org" -Dexec.args="-b 0049000006346"
+java -Dfoodsense.host="staging.openfoodfacts.org" -jar target/FoodSense.jar -b 0049000006346
 ```
 
 ## Project Structure
@@ -85,21 +85,31 @@ mvn compile exec:java -Dexec.mainClass="com.foodsense.FoodSense" -Dfoodsense.hos
 ```text
 src/main/java/com/foodsense/
 ├── FoodSense.java                  # Main entry point (CLI springboard + GUI launcher)
-├── ProductApiClient.java           # API client and host resolver
+├── ProductApiClient.java           # API client, cache, and host resolver
 ├── FoodSenseGUI.java               # Main desktop window & search orchestrator
 ├── VideoProcessor.java             # Webcam capture & barcode detection pipeline
+├── BarcodeDecoder.java             # Stateless ZXing single-frame decoder
 ├── Product.java                    # Product data model
 ├── Nutriments.java                 # Nutrition data model
 ├── ApiResponse.java                # API response wrapper
 ├── security/
 │   ├── SecurityValidator.java      # Barcode regex, HTML escaping, and HTTPS URL checks
 │   └── SafeImageLoader.java        # Bounded async image fetcher (5MB cap, timeouts)
+├── storage/
+│   ├── SecureJsonStorage.java      # Bounded atomic JSON persistence (~/.foodsense)
+│   ├── HistoryStore.java           # Recent scan history store (max 50 entries)
+│   └── PreferencesStore.java       # Personal allergen/ingredient watchlist store
 └── ui/
     ├── FoodSenseTheme.java         # Design tokens, palette scales, and Light/Dark toggle
     ├── CameraScanDialog.java       # In-app modal camera scanner with viewfinder reticles
     ├── NutriScoreSpectrumView.java # 5-pill Nutri-Score spectrum (A-B-C-D-E)
     ├── NutritionLabelPanel.java    # Nutrition card with hero calories & macro proportion bar
-    └── AllergenBanner.java         # Danger alert card for allergen warnings
+    ├── IngredientsPanel.java       # Parsed ingredient chips with allergen highlighting
+    ├── AllergenBanner.java         # Danger alert card for allergen & watchlist warnings
+    └── WrapLayout.java             # Wrapping FlowLayout for ingredient chips
+docs/
+├── barcode-evaluation.md           # Synthetic barcode frame check notes
+└── specs/06-foodsense-refactor.md  # Refactor spec
 ```
 
 ## Troubleshooting

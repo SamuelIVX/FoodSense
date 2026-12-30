@@ -109,8 +109,6 @@ public class CameraScanDialog extends JDialog {
 
         videoProcessor = new VideoProcessor(
                 barcode -> SwingUtilities.invokeLater(() -> {
-                    statusLabel.setText("✔ Barcode detected!");
-                    statusLabel.setForeground(new Color(52, 211, 153));
                     if (onBarcodeScanned != null) {
                         onBarcodeScanned.accept(barcode);
                     }

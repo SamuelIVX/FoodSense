@@ -32,7 +32,6 @@ public final class SecurityValidator {
      *
      * @param barcode candidate barcode string
      * @return {@code true} if non-null and matching {@code ^[A-Za-z0-9_-]{3,48}$}; {@code false} otherwise
-     * @example
      * <pre>{@code
      * boolean valid = SecurityValidator.isValidBarcode("0049000006346"); // true
      * boolean invalid = SecurityValidator.isValidBarcode("../evil");     // false
@@ -52,7 +51,6 @@ public final class SecurityValidator {
      *
      * @param text raw input text (may be {@code null})
      * @return escaped HTML-safe string, or empty string if input is {@code null}
-     * @example
      * <pre>{@code
      * String safe = SecurityValidator.escapeHtml("<script>alert(1)</script>");
      * // returns "&lt;script&gt;alert(1)&lt;/script&gt;"
@@ -83,7 +81,6 @@ public final class SecurityValidator {
      *
      * @param urlString URL candidate to validate
      * @return {@code true} if scheme is strictly {@code https} and host is in the allowlist
-     * @example
      * <pre>{@code
      * SecurityValidator.isSafeHttpsUrl("https://images.openfoodfacts.org/img.jpg"); // true
      * SecurityValidator.isSafeHttpsUrl("http://169.254.169.254/latest");          // false

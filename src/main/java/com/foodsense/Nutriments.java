@@ -48,7 +48,6 @@ public class Nutriments {
      * Convert to kcal with {@code com.foodsense.ui.NutritionLabelPanel#resolveKcalText(Nutriments)}.
      *
      * @return energy amount string in kJ, or {@code null}
-     * @example
      * <pre>{@code
      * // after Gson maps {"energy":"2000"} → getEnergy() == "2000" (kJ)
      * String energyKj = nutriments.getEnergy();
@@ -62,7 +61,6 @@ public class Nutriments {
      * Stores energy in kJ under the internal {@code calories} field (JSON key {@code energy}).
      *
      * @param energy energy amount in kJ from the API
-     * @example
      * <pre>{@code
      * nutriments.setEnergy("2000");
      * // getEnergy() returns "2000" (kJ)
@@ -138,7 +136,6 @@ public class Nutriments {
      * Saturated fat mapped from JSON key {@code saturated-fat}.
      *
      * @return saturated fat amount string, or {@code null}
-     * @example
      * <pre>{@code
      * // after Gson maps {"saturated-fat":"20"} → getSaturated_fat() == "20"
      * }</pre>
@@ -151,7 +148,6 @@ public class Nutriments {
      * Stores saturated fat (JSON key {@code saturated-fat}).
      *
      * @param saturated_fat saturated fat amount from the API
-     * @example
      * <pre>{@code
      * nutriments.setSaturated_fat("20");
      * // getSaturated_fat() returns "20"
@@ -185,7 +181,6 @@ public class Nutriments {
      * Human-readable dump of all nutriment fields (debug / logging aid).
      *
      * @return multi-line summary; missing fields appear as {@code null} in the text
-     * @example
      * <pre>{@code
      * System.out.println(nutriments); // "Carbohydrates: …\nEnergy: …\n…"
      * }</pre>
